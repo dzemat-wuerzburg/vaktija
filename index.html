@@ -175,6 +175,58 @@ const verses=[
     "und daß zu deinem Herrn das Endziel sein wird"
   ]
 ];
+// QuranEnc serves individual verses. Every display uses the same Berlin calendar day.
+const dailyReferences=[
+  ...verses.map(verse=>verse[0]),
+  'Al-Baqara · 2:152','Taha · 20:25','Ar-Rahman · 55:13','Ad-Duha · 93:11',
+  'Al-Hujurat · 49:10','Al-Ankabut · 29:69','Al-Ahzab · 33:41'
+];
+const cacheKey='vaktija.verse.v1';
+function renderVerse(verse,source){
+  ['reference','original','bosnian','german'].forEach((id,i)=>el(id).textContent=verse[i]);
+  el('verse').dataset.source=source;
+  fitVerse();
+}
+async function requestVerse(reference){
+  const [sura,aya]=reference.split(' · ')[1].split(':');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+    const [bs,de]=await Promise.all(['bosnian_rwwad','german_bubenheim'].map(async key=>{
+      const response=await fetch('https://quranenc.com/api/v1/translation/aya/'+key+'/'+sura+'/'+aya,
+        {signal:controller.signal,cache:'no-store',referrerPolicy:'no-referrer'});
+      if(!response.ok) throw Error('QuranEnc HTTP '+response.status);
+      const {result}=await response.json();
+      if(String(result.sura)!==sura || String(result.aya)!==aya ||
+          ![result.arabic_text,result.translation].every(t=>typeof t==='string' && t.trim()))
+        throw Error('Invalid verse');
+      return result;
+    }));
+    if(bs.arabic_text!==de.arabic_text) throw Error('Verse mismatch');
+    return [reference,bs.arabic_text,bs.translation,de.translation];
+  }finally{clearTimeout(timeout)}
+}
+let retryVerse;
+async function refreshVerse(day){
+  clearTimeout(retryVerse);
+  const number=day/86400000;
+  const reference=dailyReferences[number%dailyReferences.length];
+  let cached;
+  try{cached=JSON.parse(localStorage.getItem(cacheKey))}catch{}
+  if(cached?.day===day && cached.verse?.[0]===reference)
+    renderVerse(cached.verse,'cache');
+  else renderVerse(verses[number%verses.length],'offline');
+  try{
+    const verse=await requestVerse(reference);
+    if(currentDay!==day) return;
+    renderVerse(verse,'quranenc');
+    try{localStorage.setItem(cacheKey,JSON.stringify({day,verse}))}catch{}
+  }catch(error){
+    if(currentDay!==day) return;
+    console.warn('QuranEnc unavailable',error);
+    retryVerse=setTimeout(()=>{if(currentDay===day) refreshVerse(day)},15*60*1000);
+  }
+}
 const verseTiming={first:20000,period:180000,duration:45000};
 const start=performance.now();
 let currentDay,currentLanguage,scrollAnimation,readingSince;
@@ -206,10 +258,7 @@ function tick(){
   const today=Date.UTC(y,m-1,d);
   const elapsed=performance.now()-start;
   const phase=elapsed-verseTiming.first;
-  if(today!==currentDay){
-    const verse=verses[(today/86400000)%verses.length];
-    ['reference','original','bosnian','german'].forEach((id,i)=>el(id).textContent=verse[i]);
-  }
+  if(today!==currentDay) refreshVerse(today);
   showVerse(phase>=0 && phase%verseTiming.period<verseTiming.duration);
   const de=elapsed%20000>=15000;
   const labels=de?germanNames:names;
