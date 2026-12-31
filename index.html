@@ -41,8 +41,8 @@ h2 svg{color:#e8c27a}
 .row+.row:before{content:"";position:absolute;inset:0 2cqw auto;border-top:1px solid #e4e6dc}
 .row strong{font-weight:600;font-size:4.5cqw;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .row [lang]{font:normal 2.42cqw Arial,sans-serif;text-align:right;color:#456359}
-.row.next{background:#dceee3;color:#05513d;box-shadow:inset .45cqw 0 #b18b46}
-.next [lang]{color:inherit}
+.row.current{background:#dceee3;color:#05513d;box-shadow:inset .45cqw 0 #b18b46}
+.current [lang]{color:inherit}
 footer{position:absolute;bottom:.85cqw;left:0;width:49%;color:#ffe49d;text-align:center;font-weight:700;font-size:1.36cqw;letter-spacing:.08em}
 @media(max-aspect-ratio:1/1){
 main{width:100vw;height:auto;grid-template-columns:100%;container-type:normal;display:block}
@@ -295,11 +295,14 @@ function tick(){
   const seconds=h*3600+min*60+s;
   const toSeconds=time=>Number(time.split(':')[0])*3600+Number(time.slice(-2))*60;
   const index=list?.findIndex((time,i)=>i!==1 && toSeconds(time)>seconds)??-1;
+  // Jacija continues after midnight. Sabah ends at sunrise.
+  const started=list?list.filter(time=>toSeconds(time)<=seconds).length:0;
+  const current=!list || started===2 ? -1 : started===0 ? 5 : started-1;
   const tomorrow=index===-1;
   const target=tomorrow?dawn:list[index];
   rows.forEach((row,i)=>{
     row.querySelector('strong').textContent=list?.[i].padStart(5,'0')??'--:--';
-    row.classList.toggle('next',index===i);
+    row.classList.toggle('current',current===i);
   });
   if(!list || !target){
     el('label').textContent=de?'Keine Zeiten verfügbar':'Vremena nisu dostupna';
