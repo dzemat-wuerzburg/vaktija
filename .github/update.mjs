@@ -30,8 +30,14 @@ try {
   if (error.code !== 'ENOENT') throw error;
 }
 
+// Record one successful check per month even when the API version stays
+// unchanged. GitHub disables scheduled jobs after 60 days of repo inactivity.
+const checkedMonth = new Date().toISOString().slice(0, 7);
 if (saved && (await request('/today')).version === saved.version) {
   console.log('Version unverändert');
+  if (saved.checkedMonth !== checkedMonth) {
+    writeFileSync(path, JSON.stringify({...saved, checkedMonth}) + '\n');
+  }
 } else {
   const {data, version} = await request();
   const days = {};
@@ -48,6 +54,6 @@ if (saved && (await request('/today')).version === saved.version) {
       return time.slice(0, 5);
     });
   }
-  writeFileSync(path, JSON.stringify({version, days}) + '\n');
+  writeFileSync(path, JSON.stringify({version, days, checkedMonth}) + '\n');
   console.log('366 Tage für Würzburg gespeichert');
 }
